@@ -89,6 +89,7 @@ struct DataSet {
 
 
 class MultipleLinearRegression {
+  // assumes normalized features in test and train sets
   std::vector<FT> beta;
   DataSet &trainDataSet;
   DataSet &testDataSet;
@@ -103,6 +104,10 @@ public:
     size_t y_column_index{trainDataset.columnCount - 1};
     for (size_t i{}; i < trainDataset.lineCount; ++i)
       y[i] = trainDataset.data[i][y_column_index];
+    std::random_device rd{};
+    std::mt19937 gen{rd()};
+    std::normal_distribution<FT> d(0.0, 1.0);
+    for (FT& b : beta) b = d(gen);
   }
 
   [[nodiscard]] FT predict(const std::vector<FT> &line) const {
