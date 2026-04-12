@@ -153,7 +153,7 @@ public:
     for (size_t i{}; i < testDataSet.lineCount; ++i)
       testPred[i] = predict(testDataSet.data[i]);
     FT testError{computeError(testPred, testLabels)};
-    std::cout << "[Training epoch " << ++k << "][MSE on test set: " << testError << "][MSE on train error:" << prevError << "]\n";
+    std::cout << "[Training epoch " << ++k << "][MSE on test set: " << testError << "][MSE on train set:" << prevError << "]\n";
 #endif
     gradientDescent(pred);
     for (size_t i{}; i < n; ++i)
@@ -166,7 +166,7 @@ public:
       for (size_t i{}; i < testDataSet.lineCount; ++i)
         testPred[i] = predict(testDataSet.data[i]);
       testError = computeError(testPred, testLabels);
-      std::cout << "[Training epoch " << ++k << "][MSE on test set: " << testError << "][MSE on train error:" << prevError << "]\n";
+      std::cout << "[Training epoch " << ++k << "][MSE on test set: " << testError << "][MSE on train set:" << prevError << "]\n";
 #endif
       gradientDescent(pred, alpha);
       alpha *= 0.99;
