@@ -25,6 +25,25 @@ struct DataSet {
   DataSet() : columnCount(), lineCount(), data(0, std::vector<FT>(0)) {
   };
 
+  void normalize() {
+    // terrible cache locality
+    std::vector<FT> means(columnCount);
+    std::vector<FT> stddev(columnCount);
+    for (size_t i{}; i<lineCount; ++i)
+      for (size_t j{}; j<columnCount; ++j)
+        means[j] += data[i][j];
+    for (size_t j{}; j < columnCount; ++j)
+      means[j] /= static_cast<FT>(lineCount);
+    for (size_t i{}; i<lineCount; ++i)
+      for (size_t j{}; j<columnCount; ++j)
+        stddev[j] += (data[i][j]-means[j])*(data[i][j]-means[j]);
+    for (size_t j{}; j < columnCount; ++j)
+      stddev[j] = std::sqrt(stddev[j]/static_cast<FT>(lineCount));
+    for (size_t i{}; i<lineCount; ++i)
+      for (size_t j{}; j<columnCount; ++j)
+        data[i][j] = (data[i][j] - means[j]) / stddev[j];
+  }
+
   friend std::istream &operator>>(std::istream &is, DataSet &ds) {
     std::string s, tmp;
     std::getline(is, s);
@@ -87,37 +106,38 @@ public:
   }
 
   [[nodiscard]] FT predict(const std::vector<FT> &line) const {
+    // last column in line is the target, not used for prediction
     FT result{};
-    for (size_t i{0}; i < trainDataSet.columnCount - 1; ++i)
-      result += beta[i] * line[i];
+    for (size_t i{1}; i < beta.size(); ++i)
+      result += beta[i] * line[i-1];
     return result + beta[0];
   }
 
   [[nodiscard]] FT computeError(const std::vector<FT> &predictions, const std::vector<FT> &labels) const {
     FT error{};
     for (size_t i{}; i < predictions.size(); ++i)
-      error += std::pow(predictions[i] - labels[i], 2);
-    error /= trainDataSet.lineCount;
+      error += (predictions[i] - labels[i])*(predictions[i] - labels[i]);
+    error /= static_cast<FT>(predictions.size());
     return error;
   }
 
-  void gradientDescent(const std::vector<FT> &predictions, FT alpha = 0.01) {
+  void gradientDescent(const std::vector<FT> &predictions, FT alpha = 0.1) {
     FT gradB{};
     for (size_t i{}; i < trainDataSet.lineCount; ++i)
-      gradB += 2 * (y[i] - predictions[i]);
-    gradB /= trainDataSet.lineCount;
+      gradB += (predictions[i] - y[i]);
+    gradB *= 2.0/static_cast<FT>(trainDataSet.lineCount);
     beta[0] -= alpha * gradB;
     // assuming last column is the target
-    for (size_t j{1}; j < trainDataSet.columnCount - 1; ++j) {
+    for (size_t j{1}; j < beta.size(); ++j) {
       gradB = 0;
       for (size_t i{}; i < trainDataSet.lineCount; ++i)
-        gradB += 2 * (y[i] - predictions[i]) * trainDataSet.data[i][j];
-      gradB /= trainDataSet.lineCount;
+        gradB += (predictions[i] - y[i]) * trainDataSet.data[i][j-1];
+      gradB *= 2.0/static_cast<FT>(trainDataSet.lineCount);
       beta[j] -= alpha * gradB;
     }
   }
 
-  void fitWithGradientDescent(const FT eps = 1e-3) {
+  void fitWithGradientDescent(const FT eps = 1e-6) {
     // randomInit later if 0 is not correct
     const size_t n{trainDataSet.lineCount};
     std::vector<FT> pred(n);
@@ -133,21 +153,23 @@ public:
     for (size_t i{}; i < testDataSet.lineCount; ++i)
       testPred[i] = predict(testDataSet.data[i]);
     FT testError{computeError(testPred, testLabels)};
-    std::cout << "[Training epoch " << ++k << "][MSE on test set: " << testError << "]\n";
+    std::cout << "[Training epoch " << ++k << "][MSE on test set: " << testError << "][MSE on train error:" << prevError << "]\n";
 #endif
     gradientDescent(pred);
     for (size_t i{}; i < n; ++i)
       pred[i] = predict(trainDataSet.data[i]);
     FT error{computeError(pred, y)};
+    FT alpha{1};
     // abs, but no need
-    while ((prevError - error >= eps) || (prevError - error <= -eps)) {
+    while (std::abs(prevError - error) >= eps) {
 #ifdef TRAINING_DBG
       for (size_t i{}; i < testDataSet.lineCount; ++i)
         testPred[i] = predict(testDataSet.data[i]);
       testError = computeError(testPred, testLabels);
-      std::cout << "[Training epoch " << ++k << "][MSE on test set: " << testError << "]\n";
+      std::cout << "[Training epoch " << ++k << "][MSE on test set: " << testError << "][MSE on train error:" << prevError << "]\n";
 #endif
-      gradientDescent(pred);
+      gradientDescent(pred, alpha);
+      alpha *= 0.99;
       for (size_t i{}; i < n; ++i)
         pred[i] = predict(trainDataSet.data[i]);
       prevError = error;
@@ -200,6 +222,7 @@ int main(int argc, char *argv[]) {
   }
   DataSet ds;
   fileStream >> ds;
+  ds.normalize();
   auto [trainDS, testDS] = split(ds);
   MultipleLinearRegression mlr(trainDS, testDS);
   mlr.fitWithGradientDescent();
