@@ -137,7 +137,7 @@ public:
     }
   }
 
-  void fitWithGradientDescent(const FT eps = 1e-6) {
+  void fitWithGradientDescent(const FT eps = 1e-10) {
     // randomInit later if 0 is not correct
     const size_t n{trainDataSet.lineCount};
     std::vector<FT> pred(n);
