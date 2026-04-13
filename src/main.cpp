@@ -5,9 +5,6 @@
 #include <vector>
 #include <string>
 #include <unordered_set>
-//#include <Eigen/Dense>
-//using Eigen::MatrixXd;
-//using Eigen::VectorXd;
 
 #define TRAINING_DBG
 //#undef TRAINING_DBG
@@ -29,25 +26,25 @@ struct DataSet {
     // terrible cache locality
     std::vector<FT> means(columnCount);
     std::vector<FT> stddev(columnCount);
-    for (size_t i{}; i<lineCount; ++i)
-      for (size_t j{}; j<columnCount; ++j)
+    for (size_t i{}; i < lineCount; ++i)
+      for (size_t j{}; j < columnCount; ++j)
         means[j] += data[i][j];
     for (size_t j{}; j < columnCount; ++j)
       means[j] /= static_cast<FT>(lineCount);
-    for (size_t i{}; i<lineCount; ++i)
-      for (size_t j{}; j<columnCount; ++j)
-        stddev[j] += (data[i][j]-means[j])*(data[i][j]-means[j]);
+    for (size_t i{}; i < lineCount; ++i)
+      for (size_t j{}; j < columnCount; ++j)
+        stddev[j] += (data[i][j] - means[j]) * (data[i][j] - means[j]);
     for (size_t j{}; j < columnCount; ++j)
-      stddev[j] = std::sqrt(stddev[j]/static_cast<FT>(lineCount));
-    for (size_t i{}; i<lineCount; ++i)
-      for (size_t j{}; j<columnCount; ++j)
+      stddev[j] = std::sqrt(stddev[j] / static_cast<FT>(lineCount));
+    for (size_t i{}; i < lineCount; ++i)
+      for (size_t j{}; j < columnCount; ++j)
         data[i][j] = (data[i][j] - means[j]) / stddev[j];
   }
 
   friend std::istream &operator>>(std::istream &is, DataSet &ds) {
     std::string s, tmp;
     std::getline(is, s);
-    std::stringstream ss(s); // heil hitler
+    std::stringstream ss(s);
     while (getline(ss, tmp, ','))
       ds.columnNames.push_back(tmp);
     ds.columnCount = ds.columnNames.size();
@@ -92,14 +89,18 @@ class MultipleLinearRegression {
   // assumes normalized features in test and train sets
   std::vector<FT> beta;
   DataSet &trainDataSet;
+#ifdef TRAINING_DBG
   DataSet &testDataSet;
+#endif
   // for cache locality
   std::vector<FT> y;
 
 public:
   MultipleLinearRegression(DataSet &trainDataset, DataSet &testDataset) : beta(trainDataset.columnCount),
                                                                           trainDataSet(trainDataset),
+#ifdef TRAINING_DBG
                                                                           testDataSet(testDataset),
+#endif
                                                                           y(trainDataset.lineCount) {
     size_t y_column_index{trainDataset.columnCount - 1};
     for (size_t i{}; i < trainDataset.lineCount; ++i)
@@ -107,21 +108,21 @@ public:
     std::random_device rd{};
     std::mt19937 gen{rd()};
     std::normal_distribution<FT> d(0.0, 1.0);
-    for (FT& b : beta) b = d(gen);
+    for (FT &b: beta) b = d(gen);
   }
 
   [[nodiscard]] FT predict(const std::vector<FT> &line) const {
     // last column in line is the target, not used for prediction
     FT result{};
     for (size_t i{1}; i < beta.size(); ++i)
-      result += beta[i] * line[i-1];
+      result += beta[i] * line[i - 1];
     return result + beta[0];
   }
 
   [[nodiscard]] FT computeError(const std::vector<FT> &predictions, const std::vector<FT> &labels) const {
     FT error{};
     for (size_t i{}; i < predictions.size(); ++i)
-      error += (predictions[i] - labels[i])*(predictions[i] - labels[i]);
+      error += (predictions[i] - labels[i]) * (predictions[i] - labels[i]);
     error /= static_cast<FT>(predictions.size());
     return error;
   }
@@ -130,14 +131,14 @@ public:
     FT gradB{};
     for (size_t i{}; i < trainDataSet.lineCount; ++i)
       gradB += (predictions[i] - y[i]);
-    gradB *= 2.0/static_cast<FT>(trainDataSet.lineCount);
+    gradB *= 2.0 / static_cast<FT>(trainDataSet.lineCount);
     beta[0] -= alpha * gradB;
     // assuming last column is the target
     for (size_t j{1}; j < beta.size(); ++j) {
       gradB = 0;
       for (size_t i{}; i < trainDataSet.lineCount; ++i)
-        gradB += (predictions[i] - y[i]) * trainDataSet.data[i][j-1];
-      gradB *= 2.0/static_cast<FT>(trainDataSet.lineCount);
+        gradB += (predictions[i] - y[i]) * trainDataSet.data[i][j - 1];
+      gradB *= 2.0 / static_cast<FT>(trainDataSet.lineCount);
       beta[j] -= alpha * gradB;
     }
   }
@@ -158,7 +159,8 @@ public:
     for (size_t i{}; i < testDataSet.lineCount; ++i)
       testPred[i] = predict(testDataSet.data[i]);
     FT testError{computeError(testPred, testLabels)};
-    std::cout << "[Training epoch " << ++k << "][MSE on test set: " << testError << "][MSE on train set:" << prevError << "]\n";
+    std::cout << "[Training epoch " << ++k << "][MSE on test set: " << testError << "][MSE on train set:" << prevError
+        << "]\n";
 #endif
     gradientDescent(pred);
     for (size_t i{}; i < n; ++i)
@@ -171,7 +173,8 @@ public:
       for (size_t i{}; i < testDataSet.lineCount; ++i)
         testPred[i] = predict(testDataSet.data[i]);
       testError = computeError(testPred, testLabels);
-      std::cout << "[Training epoch " << ++k << "][MSE on test set: " << testError << "][MSE on train set:" << prevError << "]\n";
+      std::cout << "[Training epoch " << ++k << "][MSE on test set: " << testError << "][MSE on train set:" << prevError
+          << "]\n";
 #endif
       gradientDescent(pred, alpha);
       alpha *= 0.99;
